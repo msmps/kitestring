@@ -11,11 +11,8 @@ See local agent runs, model calls, tools, timing and token usage in [Cloudflare 
 Copy this prompt into your agent:
 
 ```text
-Set up Kitestring for my coding agent. Use the local checkout of
-https://github.com/msmps/kitestring or download it.
-Follow SKILL.md. Help me with missing prerequisites, ask before making
-changes, keep credentials out of chat and verify using synthetic data only.
-Explain what Pi sends to Cloudflare before installing the extension.
+Set up Kitestring for my coding agent. Follow:
+https://userzero.dev/kitestring/skill.md
 ```
 
 **Already have an endpoint?** Skip setup. Follow the [Pi guide](integrations/pi/README.md) or [custom harness instructions](#custom-harnesses). You don't need the owner's Cloudflare login.

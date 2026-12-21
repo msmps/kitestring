@@ -36,28 +36,31 @@ For Pi, check `pi --version` and `pi list` before provisioning. Offer
 
 Explain that the extension sends full traces to Cloudflare, including history,
 instructions, code, commands, tool output, errors and potentially secrets.
-If the user doesn't want to share content, skip the extension. Custom harnesses
-control their own recording.
+Get a clear yes before installing it. If the user doesn't want to share content,
+skip the extension. Custom harnesses control their own recording.
 
 ## Personal
 
 1. Check Node and npm against [package.json](package.json). For missing tools
    or a missing account, walk through only the relevant [getting ready
-   steps](README.md#1-get-ready). Ask before installing software. Run `npm ci`
-   in the checkout. Continue once the local Cloudflare tools are available.
+   steps](README.md#1-get-ready). Ask before installing software on the
+   machine. Then run `npm ci`, which only installs inside this folder. Warnings
+   about unapproved install scripts are safe to leave.
 2. Run `npm run setup` to list accounts (or `npm run setup -- --profile NAME`
    for a named login). If signed out, have the user run `npx cf auth login`
    in their terminal and recheck. Use a permanent account, not a temporary
-   deployment. Confirm the account by name and ID. If needed, walk the user
-   through choosing a free subdomain in [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages).
+   deployment. Confirm the account by name and ID. Setup doesn't check for a
+   workers.dev subdomain, so on a new account have the user confirm or choose
+   one in [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) first.
 3. Preview with `npm run setup -- --account-id ACCOUNT_ID`, substituting the
-   confirmed ID and adding agreed flags. Stop on conflicts. Ask the user to
-   open the printed settings URL and enable **Agent tracing** with Cloudflare
-   storage. Workers tracing is separate.
+   confirmed ID and adding agreed flags. Stop on conflicts. This creates nothing.
 4. Explain the Worker, generated write credential, local file location and
    [possible usage charges](https://developers.cloudflare.com/observability/pricing/).
-   Obtain approval for the exact preview. Repeat it with `--apply` only after
-   approval. Once setup reports the endpoint, follow Verify, then Connect.
+   Obtain approval for the exact preview. Then ask the user to open the printed
+   settings URL and check **Agent tracing** is on with Cloudflare storage.
+   Workers tracing is separate.
+5. Repeat the preview command with `--apply` only after approval. Once setup
+   reports the endpoint, follow Verify, then Connect.
 
 ## Verify
 
@@ -69,12 +72,21 @@ the ID. An indexed trace proves the proxy works, not the client.
 
 ## Connect
 
-- **Pi:** Check standalone extensions for duplicates. Follow the
-  [Pi guide](integrations/pi/README.md).
+- **Pi:** Check `pi list` and `~/.pi/agent/extensions/` for an earlier tracing
+  extension, so runs aren't recorded twice. With the user's yes from above,
+  follow the [Pi guide](integrations/pi/README.md).
   Reuse setup credentials or have the owner supply credentials privately.
   Check environment overrides by name only. Confirm one installed copy and
   ask the user to restart Pi or run `/reload`. Point them to the account's
   Agents view: `invoke_agent example` is the synthetic test; `invoke_agent pi`
-  appears after their next completed turn.
+  appears after their next completed turn. On the deploying machine you can
+  check for it with `npx cf o11y agents traces list --agent pi`, setting
+  `CLOUDFLARE_ACCOUNT_ID` to the confirmed account and adding any `--profile`.
+  Report only whether a new run arrived.
 - **Custom harness:** point to the [OTLP examples](README.md#custom-harnesses).
   Provide the endpoint and credential file location. Leave Pi untouched.
+
+## Remove
+
+Follow [Remove](README.md#remove). Confirm nothing else uses the Worker before
+deleting it.

@@ -5,7 +5,13 @@ description: Set up Kitestring, Cloudflare Agent tracing for Pi or a custom OTLP
 
 # Kitestring
 
-Use the root of `msmps/kitestring`. Discover what you can locally.
+Work from a copy of Kitestring. If you're not already in one, ask where to put it,
+then run `git clone https://github.com/msmps/kitestring.git`, or
+[download the ZIP](https://github.com/msmps/kitestring/archive/refs/heads/main.zip)
+if Git is missing. Continue with the `SKILL.md` in that folder. Links to files
+and all commands below are relative to it.
+
+Discover what you can locally.
 Ask one missing decision at a time. For browser steps, give the user the link,
 wait for completion, then check the result. Never display credentials, login
 codes, access.json or conversation payloads.

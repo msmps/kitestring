@@ -1,0 +1,121 @@
+# Kitestring
+
+See local agent runs, model calls, tools, timing and token usage in [Cloudflare Agents](https://dash.cloudflare.com/?to=/:account/agents). Model requests still go directly to your provider. Only traces go to the Worker.
+
+**Personal setup needs no domain or Zero Trust account.** You get a Cloudflare-hosted HTTPS address and a generated secret. For your own hostname or credentials you can revoke per device, use [Cloudflare Access](docs/access.md).
+
+**The Pi extension sends full traces.** These can include conversation history, system instructions, code, commands, tool definitions, arguments, results, errors and secrets. The proxy does not redact traces. Only install the extension if you trust the endpoint and want to share this content.
+
+## Set up with your coding agent
+
+Copy this prompt into your agent:
+
+```text
+Set up Kitestring for my coding agent. Use the local checkout of
+https://github.com/msmps/kitestring or download it.
+Follow SKILL.md. Help me with missing prerequisites, ask before making
+changes, keep credentials out of chat and verify using synthetic data only.
+Explain what Pi sends to Cloudflare before installing the extension.
+```
+
+**Already have an endpoint?** Skip setup. Follow the [Pi guide](integrations/pi/README.md) or [custom harness instructions](#custom-harnesses). You don't need the owner's Cloudflare login.
+
+## Personal setup by hand
+
+### 1. Get ready
+
+- [Create a Cloudflare account](https://dash.cloudflare.com/sign-up) or sign in. Open [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) and complete onboarding if prompted. Choose an available `workers.dev` subdomain if you don't have one. You can skip adding a website.
+- You need permission to deploy Workers and set secrets in the chosen account. To see traces, you also need access to the Agents dashboard.
+- Install [Node.js with npm](https://nodejs.org/en/download). Check `node --version`: use Node 22.23+, 24.22+ or 26.12+ within those major versions. The commands below assume macOS or Linux.
+- [Download the ZIP](https://github.com/msmps/kitestring/archive/refs/heads/main.zip) and open a terminal in the extracted folder, or clone with Git:
+
+```sh
+git clone https://github.com/msmps/kitestring.git
+cd kitestring
+```
+
+From the repository root, install dependencies and list your accounts:
+
+```sh
+npm ci
+npm run setup
+```
+
+If you're signed out, run `npx cf auth login`, approve the browser request, then repeat `npm run setup`. You should see your account name and ID. Nothing has been deployed.
+
+### 2. Preview, then deploy
+
+Replace `ACCOUNT_ID` with the ID printed beside the account you want. For a named login, add `--profile NAME` to both the account listing and preview.
+
+```sh
+npm run setup -- --account-id ACCOUNT_ID
+```
+
+This checks your login and conflicts without provisioning. Open the settings link it prints. Turn on **Agent tracing** and store traces in Cloudflare so they appear in the dashboard. Workers tracing is separate. Check [Observability allowances and charges](https://developers.cloudflare.com/observability/pricing/).
+
+After checking the account and preview, run the command printed at the end of the preview. For example, with the default settings:
+
+```sh
+npm run setup -- --account-id ACCOUNT_ID --apply
+```
+
+Use the setup script rather than running `cf deploy` directly: it checks for conflicts and provisions authentication.
+
+Setup creates `kitestring-proxy.<your-subdomain>.workers.dev`, uploads a generated credential as the Worker secret `TRACE_TOKEN` and saves owner-only configuration in `~/.config/kitestring/`. It doesn't install a client or send data. Keep `access.json` private. Whoever holds the credential can submit traces. Rejected requests can still consume Worker quota.
+
+### 3. Verify the endpoint
+
+```sh
+npm run verify
+```
+
+Verification checks that an unauthenticated request is rejected, then sends one synthetic run without using a model or reading conversations. **Accepted** means HTTP success; **indexed** means the same trace ID appeared in Cloudflare Agents. This tests the proxy, not your client.
+
+If accepted but unverified (exit 2), check the ID again without sending more data:
+
+```sh
+npm run verify -- TRACE_ID
+```
+
+### 4. Connect your client
+
+**Pi:** If needed, [install Pi](https://pi.dev/) first. Install the [Kitestring extension](integrations/pi/README.md) once:
+
+```sh
+pi install npm:@userzero/pi-kitestring
+pi list
+```
+
+Check that the extension appears once. Restart Pi or run `/reload`. The extension uses the credentials saved by setup. After your next Pi turn finishes, open [Agents](https://dash.cloudflare.com/?to=/:account/agents) in the same account and look for `invoke_agent pi`. The earlier test appears as `invoke_agent example`.
+
+### Custom harnesses
+
+For an existing proxy, get the exact HTTPS endpoint and credentials from its owner. The examples use the same [credential file format](integrations/pi/README.md#credentials) as Pi but do not require Pi.
+
+POST [GenAI spans](https://developers.cloudflare.com/agents/runtime/observability/tracing/#custom-harnesses) to the endpoint printed by setup as uncompressed OTLP/HTTP JSON or protobuf (4 MiB maximum). For personal endpoints, set `Authorization: Bearer <token>` from protected storage at runtime. Your harness controls recording.
+
+The [JavaScript example](examples/custom-harness.js) sends agent, model and tool spans. The [cURL example](examples/curl.sh) sends one agent span. Both read the saved file and submit **live synthetic data**:
+
+```sh
+node examples/custom-harness.js
+sh examples/curl.sh              # curl, jq and openssl
+```
+
+## Recovery
+
+- **Existing configuration or Worker:** stop. Check ownership and prior setup before changing anything. Setup never adopts existing resources. Avoid concurrent deployments.
+- **Interrupted personal deployment:** check Workers & Pages. If the Worker exists but the secret was lost, replace `TRACE_TOKEN` with a new private random value in the Worker's secret settings and update the local credential securely. For managed deployments see [Access recovery](docs/access.md#recovery).
+- **DNS or TLS pending:** allow activation, then retry verification, not provisioning. On 401, check the endpoint and matching credential. On 503, check Agent tracing. For a missing trace ID, check account, storage, sampling and [ingestion limits](https://developers.cloudflare.com/observability/pricing/).
+- **Pi failed:** retry only the [client installation](integrations/pi/README.md). Preserve existing credentials.
+
+## Remove
+
+To stop Pi tracing, run `pi remove npm:@userzero/pi-kitestring` and restart Pi. Removing the client does not revoke credentials. To retire a personal proxy you own, confirm no clients still use it, delete its Worker in Workers & Pages, then remove only the matching local settings. For managed deployments, follow [Access recovery](docs/access.md#recovery).
+
+## Development
+
+Run `npm ci`, `npm test`, `npm run build` (Worker dry run) and `npm run test:pack` (offline Pi tarball installation). The repository root is private. See [AGENTS.md](AGENTS.md).
+
+## License
+
+[MIT](LICENSE) © 2026 Matthew Simpson.

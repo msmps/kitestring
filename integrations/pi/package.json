@@ -1,0 +1,35 @@
+{
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "main": "./index.js",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "name": "@userzero/pi-kitestring",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/msmps/kitestring.git",
+    "directory": "integrations/pi"
+  },
+  "description": "Trace Pi coding agent sessions, model calls and tool use in Cloudflare Agents via Kitestring.",
+  "files": [
+    "index.js"
+  ],
+  "keywords": [
+    "pi-package",
+    "cloudflare",
+    "opentelemetry",
+    "otlp",
+    "genai",
+    "tracing"
+  ],
+  "pi": {
+    "extensions": [
+      "./index.js"
+    ]
+  }
+}

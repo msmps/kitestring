@@ -1,0 +1,28 @@
+# Dependencies and generated builds
+node_modules/
+.cloudflare/
+.wrangler/
+dist/
+coverage/
+*.tgz
+
+# Machine-specific settings and credentials
+deployment.json
+access.json
+secrets.json
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.npmrc
+*.key
+*.pem
+
+# Local Pi state, traces and logs
+.pi/
+*.log
+*.jsonl
+*.ndjson
+.DS_Store

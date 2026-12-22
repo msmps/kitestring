@@ -7,7 +7,7 @@
   "scripts": {
     "setup": "node scripts/setup.js",
     "verify": "node scripts/verify.js",
-    "test": "node --test test/*.test.js integrations/pi/*.test.js",
+    "test": "node --test test/*.test.js integrations/*/*.test.js",
     "build": "cf deploy --dry-run",
     "test:pack": "sh test/pack.sh"
   },

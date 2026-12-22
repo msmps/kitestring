@@ -121,14 +121,15 @@ test("records requests, replies, tools, usage and errors in one trace", () => {
 });
 
 test("matches a request to its step when the hook runs ahead of the events", (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  let now = 1000;
+  t.mock.method(Date, "now", () => now);
   const tr = tracer();
   const s = session([tr]);
   s.emit("execution.started");
   const step = (id, started) =>
     s.emit("step.started", { assistantMessageID: id, started, model });
   s.ask([user("FIRST")]);
-  t.mock.timers.setTime(2000);
+  now = 2000;
   s.ask([user("SECOND")]);
   step("m1", 1000);
   s.end("m1");

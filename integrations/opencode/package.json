@@ -1,6 +1,6 @@
 {
   "name": "@userzero/opencode-kitestring",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Trace OpenCode sessions, model calls and tool use in Cloudflare Agents via Kitestring.",
   "license": "MIT",
   "type": "module",

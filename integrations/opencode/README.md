@@ -1,6 +1,6 @@
 # @userzero/opencode-kitestring
 
-Send opencode runs, model calls and tool spans to [Cloudflare Agents](https://dash.cloudflare.com/?to=/:account/agents) through a trusted [Kitestring Worker](https://github.com/msmps/kitestring). The plugin has no dependencies and needs no Cloudflare administrator login. It requires opencode 2.
+Send OpenCode runs, model calls and tool spans to [Cloudflare Agents](https://dash.cloudflare.com/?to=/:account/agents) through a trusted [Kitestring Worker](https://github.com/msmps/kitestring). The plugin has no dependencies and needs no Cloudflare administrator login. It requires OpenCode version 2 or later.
 
 **The plugin sends full traces.** These can include earlier messages, system instructions, source code, commands, tool definitions, arguments, results, errors and secrets. Only install it if you want to share this content with the endpoint.
 
@@ -11,7 +11,7 @@ opencode plugin add @userzero/opencode-kitestring
 opencode plugin list
 ```
 
-Check that `userzero.kitestring` appears once. If the list is empty, opencode may still be starting, so run it again. You need a Kitestring endpoint and credentials to send traces. Installing this package does not deploy a Worker.
+Check that `userzero.kitestring` appears once. If the list is empty, OpenCode may still be starting, so run it again. You need a Kitestring endpoint and credentials to send traces. Installing this package does not deploy a Worker.
 
 ## Credentials
 
@@ -30,13 +30,13 @@ For a personal endpoint:
 
 For Cloudflare Access, use the custom URL and replace `token` with `clientId` and `clientSecret` for a dedicated service token authorized by the owner's Service Auth policy. Use only one authentication method.
 
-Alternatively set `KITESTRING_URL` plus either `KITESTRING_TOKEN` or both `KITESTRING_CLIENT_ID` and `KITESTRING_CLIENT_SECRET` through a secret manager. These replace the whole file, and must be set where the opencode server starts. Run `opencode service restart` after changing credentials. Without them, the plugin stays idle.
+Alternatively set `KITESTRING_URL` plus either `KITESTRING_TOKEN` or both `KITESTRING_CLIENT_ID` and `KITESTRING_CLIENT_SECRET` through a secret manager. These replace the whole file, and must be set where the OpenCode server starts. Run `opencode service restart` after changing credentials. Without them, the plugin stays idle.
 
 ## Recording
 
-Each run is one trace: an `invoke_agent opencode` span with a `chat` span for every model request, including failed attempts and compaction, and an `execute_tool` span for every tool call. Runs are grouped by opencode session.
+Each run is one trace: an `invoke_agent opencode` span with a `chat` span for every model request, including failed attempts and compaction, and an `execute_tool` span for every tool call. Runs are grouped by OpenCode session.
 
-A subagent is recorded as `opencode/<agent>` under the tool call that started it. opencode runs subagents in the background, so their spans can arrive after the parent's.
+A subagent is recorded as `opencode/<agent>` under the tool call that started it. OpenCode runs subagents in the background, so their spans can arrive after the parent's.
 
 Delivery is best effort: three seconds per batch, no retries. Large values can be truncated. Images and reasoning are skipped, as is the request that names a session. Tools called from code are recorded as part of the `execute` call that ran them.
 

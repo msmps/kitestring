@@ -24,7 +24,7 @@ const read = (span) =>
     ]),
   );
 
-/** Plays opencode's event stream, one millisecond per event. */
+/** Plays OpenCode's event stream, one millisecond per event. */
 function session(tracers, sessionID = "session") {
   let now = Date.now() + 1000;
   const emit = (type, data = {}, location = here) => {
@@ -77,7 +77,7 @@ test("records requests, replies, tools, usage and errors in one trace", () => {
   s.ask([user("QUESTION")]);
   s.step("m1");
   const call = s.tool("m1", "c1", "read", { path: "FILE" });
-  // opencode prepares the next request before it ends the previous step.
+  // OpenCode prepares the next request before it ends the previous step.
   s.emit("tool.failed", { ...call, error: { message: "MISSING" } });
   s.end("m1", "tool-calls");
   s.ask([
@@ -240,7 +240,7 @@ test("records compaction on its own and closes interrupted work", () => {
 
   s.emit("execution.started");
   t.close();
-  assert.equal(t.sent[2][0].status.message, "opencode closed");
+  assert.equal(t.sent[2][0].status.message, "OpenCode closed");
 });
 
 function home(t) {
@@ -289,7 +289,7 @@ test("loads saved credentials and rejects unsafe configuration", async (t) => {
   assert.equal(configuration().token, "environment");
 });
 
-test("opencode → Worker → OTLP: sends before unloading and hides the credential", async (t) => {
+test("OpenCode → Worker → OTLP: sends before unloading and hides the credential", async (t) => {
   home(t);
   const key = "k".repeat(43);
   process.env.KITESTRING_URL = "https://proxy.invalid/v1/traces";

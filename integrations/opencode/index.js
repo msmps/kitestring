@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 const nanos = (ms) => `${ms}000000`;
 
 // Every open project loads its own copy of this plugin. Deriving IDs from
-// opencode's own lets copies agree on a parent span without talking.
+// OpenCode's own lets copies agree on a parent span without talking.
 const id = (bytes, ...parts) =>
   createHash("sha256")
     .update(parts.join("\0"))
@@ -127,7 +127,7 @@ function modelFields(model) {
   };
 }
 
-/** Turns opencode's hooks and events into one trace per run. */
+/** Turns OpenCode's hooks and events into one trace per run. */
 export function createTracer({ location, send }) {
   const runs = new Map();
   const owned = new Map();
@@ -441,7 +441,7 @@ export function createTracer({ location, send }) {
     close() {
       // Finish subagents first so they can join a parent that is still open.
       for (const run of [...runs.values()].reverse())
-        finish(run, Date.now(), "opencode closed");
+        finish(run, Date.now(), "OpenCode closed");
     },
   };
 }
@@ -565,7 +565,7 @@ export default {
       try {
         fn();
       } catch {
-        warn("unexpected opencode data");
+        warn("unexpected OpenCode data");
       }
     };
 

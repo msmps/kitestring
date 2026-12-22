@@ -1,6 +1,6 @@
 ---
 name: kitestring
-description: Set up Kitestring, Cloudflare Agent tracing for Pi, opencode or a custom OTLP harness, connect an existing proxy, verify a trace, or recover an interrupted installation.
+description: Set up Kitestring, Cloudflare Agent tracing for Pi, OpenCode or a custom OTLP harness, connect an existing proxy, verify a trace, or recover an interrupted installation.
 ---
 
 # Kitestring
@@ -20,9 +20,9 @@ codes, access.json or conversation payloads.
 
 Confirm the client and whether the user already has a trusted endpoint.
 For Pi, check `pi --version` and `pi list` before provisioning. Offer
-[Pi installation](https://pi.dev/) if missing. For opencode, check
+[Pi installation](https://pi.dev/) if missing. For OpenCode, check
 `opencode --version` and `opencode plugin list`. It must be version 2; offer
-[opencode 2](https://opencode.ai/docs/) if it's missing or older. One endpoint
+[OpenCode](https://opencode.ai/docs/) if it's missing or older. One endpoint
 serves every client.
 
 - **Existing endpoint:** go to Connect. No Cloudflare admin login needed.
@@ -35,7 +35,7 @@ serves every client.
 - **Otherwise:** use Personal. Explain that Cloudflare supplies the address;
   no domain purchase, DNS migration or Zero Trust setup is needed.
 
-## Before installing the Pi or opencode extension
+## Before installing the Pi or OpenCode extension
 
 Explain that it sends full traces to Cloudflare, including history,
 instructions, code, commands, tool output, errors and potentially secrets.
@@ -86,8 +86,8 @@ the ID. An indexed trace proves the proxy works, not the client.
   check for it with `npx cf o11y agents traces list --agent pi`, setting
   `CLOUDFLARE_ACCOUNT_ID` to the confirmed account and adding any `--profile`.
   Report only whether a new run arrived.
-- **opencode:** With the user's yes from above, follow the
-  [opencode guide](integrations/opencode/README.md). Reuse setup credentials or
+- **OpenCode:** With the user's yes from above, follow the
+  [OpenCode guide](integrations/opencode/README.md). Reuse setup credentials or
   have the owner supply credentials privately. Check environment overrides by
   name only. Confirm `userzero.kitestring` is listed once, then have the user
   run `opencode service restart` when no session is working. Runs appear as

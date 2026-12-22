@@ -162,7 +162,7 @@ test("personal setup requires no DNS or Access, and keeps the generated secret o
   assert.equal(client.token, secret);
   assert.equal(client.url, "https://" + host + "/v1/traces");
   assert.ok(!("content" in client));
-  assert.match(log.join(" "), /sends full traces/);
+  assert.match(log.join(" "), /extensions send full traces/);
   assert.equal(statSync(join(dir, "access.json")).mode & 0o777, 0o600);
   assert(
     !(

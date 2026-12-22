@@ -11,7 +11,7 @@ opencode plugin add @userzero/opencode-kitestring
 opencode plugin list
 ```
 
-Check that the plugin appears once. You need a Kitestring endpoint and credentials to send traces. Installing this package does not deploy a Worker.
+Check that `userzero.kitestring` appears once. If the list is empty, opencode may still be starting, so run it again. You need a Kitestring endpoint and credentials to send traces. Installing this package does not deploy a Worker.
 
 ## Credentials
 
@@ -30,7 +30,7 @@ For a personal endpoint:
 
 For Cloudflare Access, use the custom URL and replace `token` with `clientId` and `clientSecret` for a dedicated service token authorized by the owner's Service Auth policy. Use only one authentication method.
 
-Alternatively set `KITESTRING_URL` plus either `KITESTRING_TOKEN` or both `KITESTRING_CLIENT_ID` and `KITESTRING_CLIENT_SECRET` through a secret manager. These replace the whole file, and must be set where the opencode server starts. Restart opencode after changing credentials. Without them, the plugin stays idle.
+Alternatively set `KITESTRING_URL` plus either `KITESTRING_TOKEN` or both `KITESTRING_CLIENT_ID` and `KITESTRING_CLIENT_SECRET` through a secret manager. These replace the whole file, and must be set where the opencode server starts. Run `opencode service restart` after changing credentials. Without them, the plugin stays idle.
 
 ## Recording
 

@@ -4,7 +4,7 @@ See local agent runs, model calls, tools, timing and token usage in [Cloudflare 
 
 **Personal setup needs no domain or Zero Trust account.** You get a Cloudflare-hosted HTTPS address and a generated secret. For your own hostname or credentials you can revoke per device, use [Cloudflare Access](docs/access.md).
 
-**The Pi extension sends full traces.** These can include conversation history, system instructions, code, commands, tool definitions, arguments, results, errors and secrets. The proxy does not redact traces. Only install the extension if you trust the endpoint and want to share this content.
+**The Pi and opencode extensions send full traces.** These can include conversation history, system instructions, code, commands, tool definitions, arguments, results, errors and secrets. The proxy does not redact traces. Only install an extension if you trust the endpoint and want to share this content.
 
 ## Set up with your coding agent
 
@@ -15,7 +15,7 @@ Set up Kitestring for my coding agent. Follow:
 https://userzero.dev/kitestring/skill.md
 ```
 
-**Already have an endpoint?** Skip setup. Follow the [Pi guide](integrations/pi/README.md) or [custom harness instructions](#custom-harnesses). You don't need the owner's Cloudflare login.
+**Already have an endpoint?** Skip setup. Follow the [Pi guide](integrations/pi/README.md), [opencode guide](integrations/opencode/README.md) or [custom harness instructions](#custom-harnesses). You don't need the owner's Cloudflare login.
 
 ## Personal setup by hand
 
@@ -76,6 +76,8 @@ npm run verify -- TRACE_ID
 
 ### 4. Connect your client
 
+One endpoint serves every client, so you can connect more than one.
+
 **Pi:** If needed, [install Pi](https://pi.dev/) first. Install the [Kitestring extension](integrations/pi/README.md) once:
 
 ```sh
@@ -85,9 +87,18 @@ pi list
 
 Check that the extension appears once. Restart Pi or run `/reload`. The extension uses the credentials saved by setup. After your next Pi turn finishes, open [Agents](https://dash.cloudflare.com/?to=/:account/agents) in the same account and look for `invoke_agent pi`. The earlier test appears as `invoke_agent example`.
 
+**opencode:** You need [opencode 2](https://opencode.ai/docs/). Install the [Kitestring plugin](integrations/opencode/README.md) once:
+
+```sh
+opencode plugin add @userzero/opencode-kitestring
+opencode plugin list
+```
+
+Check that `userzero.kitestring` appears once. If the list is empty, opencode may still be starting, so run it again. The plugin uses the credentials saved by setup. After your next run finishes, look for `invoke_agent opencode`.
+
 ### Custom harnesses
 
-For an existing proxy, get the exact HTTPS endpoint and credentials from its owner. The examples use the same [credential file format](integrations/pi/README.md#credentials) as Pi but do not require Pi.
+For an existing proxy, get the exact HTTPS endpoint and credentials from its owner. The examples use the same [credential file format](integrations/pi/README.md#credentials) as the extensions but do not require either.
 
 POST [GenAI spans](https://developers.cloudflare.com/agents/runtime/observability/tracing/#custom-harnesses) to the endpoint printed by setup as uncompressed OTLP/HTTP JSON or protobuf (4 MiB maximum). For personal endpoints, set `Authorization: Bearer <token>` from protected storage at runtime. Your harness controls recording.
 
@@ -103,15 +114,15 @@ sh examples/curl.sh              # curl, jq and openssl
 - **Existing configuration or Worker:** stop. Check ownership and prior setup before changing anything. Setup never adopts existing resources. Avoid concurrent deployments.
 - **Interrupted personal deployment:** check Workers & Pages. If the Worker exists but the secret was lost, replace `TRACE_TOKEN` with a new private random value in the Worker's secret settings and update the local credential securely. For managed deployments see [Access recovery](docs/access.md#recovery).
 - **DNS or TLS pending:** allow activation, then retry verification, not provisioning. On 401, check the endpoint and matching credential. On 503, check Agent tracing. For a missing trace ID, check account, storage, sampling and [ingestion limits](https://developers.cloudflare.com/observability/pricing/).
-- **Pi failed:** retry only the [client installation](integrations/pi/README.md). Preserve existing credentials.
+- **Pi or opencode failed:** retry only the client installation ([Pi](integrations/pi/README.md), [opencode](integrations/opencode/README.md)). Preserve existing credentials.
 
 ## Remove
 
-To stop Pi tracing, run `pi remove npm:@userzero/pi-kitestring` and restart Pi. Removing the client does not revoke credentials. To retire a personal proxy you own, confirm no clients still use it, delete its Worker in Workers & Pages, then remove only the matching local settings. For managed deployments, follow [Access recovery](docs/access.md#recovery).
+To stop Pi tracing, run `pi remove npm:@userzero/pi-kitestring` and restart Pi. To stop opencode tracing, run `opencode plugin remove @userzero/opencode-kitestring`. Removing a client does not revoke credentials. To retire a personal proxy you own, confirm no clients still use it, delete its Worker in Workers & Pages, then remove only the matching local settings. For managed deployments, follow [Access recovery](docs/access.md#recovery).
 
 ## Development
 
-Run `npm ci`, `npm test`, `npm run build` (Worker dry run) and `npm run test:pack` (offline Pi tarball installation). The repository root is private. See [AGENTS.md](AGENTS.md).
+Run `npm ci`, `npm test`, `npm run build` (Worker dry run) and `npm run test:pack` (offline installation of both packages). The repository root is private. See [AGENTS.md](AGENTS.md).
 
 ## License
 

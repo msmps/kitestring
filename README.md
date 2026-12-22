@@ -2,6 +2,17 @@
 
 See local agent runs, model calls, tools, timing and token usage in [Cloudflare Agents](https://dash.cloudflare.com/?to=/:account/agents). Model requests still go directly to your provider. Only traces go to the Worker.
 
+![Cloudflare Agents timeline for a Pi run: the edit took 10 ms and npm test was the slowest tool call.](assets/trace-timeline.png)
+
+<details>
+<summary>See the same run in Activity</summary>
+
+In this demo, Pi changed “Submit” to “Save” and followed the project's instruction to run the tests. The edit took 10 ms. Running `npm test` took 7.63 seconds of the 18.1-second turn.
+
+![Cloudflare Agents Activity showing Pi reading and editing index.html, running npm test and reporting eight passing browser tests.](assets/trace-activity.png)
+
+</details>
+
 **Personal setup needs no domain or Zero Trust account.** You get a Cloudflare-hosted HTTPS address and a generated secret. For your own hostname or credentials you can revoke per device, use [Cloudflare Access](docs/access.md).
 
 **The Pi, OpenCode and Claude Code extensions send full traces.** These can include conversation history, system instructions, code, commands, tool definitions, arguments, results, errors and secrets. The proxy does not redact traces. Only install an extension if you trust the endpoint and want to share this content.

@@ -1,0 +1,14 @@
+{
+  "name": "userzero",
+  "owner": {
+    "name": "Matthew Simpson"
+  },
+  "metadata": { "description": "Kitestring tracing for local coding agents." },
+  "plugins": [
+    {
+      "name": "kitestring",
+      "description": "Send Claude Code turns, model calls and tools to Cloudflare Agents through your Kitestring Worker.",
+      "source": "./integrations/claude-code"
+    }
+  ]
+}

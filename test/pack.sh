@@ -7,6 +7,9 @@ for integration in pi opencode; do
   cmp LICENSE "integrations/$integration/LICENSE"
   npm pack "./integrations/$integration" --pack-destination "$work"
 done
+# Claude Code installs only the marketplace entry's source directory.
+cmp LICENSE integrations/claude-code/LICENSE
+cp -R integrations/claude-code "$work/plugin"
 mkdir "$work/home" "$work/client"
 cd "$work/client"
 export HOME="$work/home"
@@ -17,6 +20,7 @@ import {mkdirSync,writeFileSync,readFileSync,readdirSync} from "node:fs";
 import {homedir} from "node:os";
 import tracing, {configuration} from "@userzero/pi-kitestring";
 import opencode, {configuration as opencodeConfiguration} from "@userzero/opencode-kitestring";
+import {configuration as claudeConfiguration} from "../plugin/hook.mjs";
 const manifests=["pi","opencode"].map(name=>{
   const pkg=`node_modules/@userzero/${name}-kitestring`;
   assert.deepEqual(readdirSync(pkg).sort(),["LICENSE","README.md","index.js","package.json"]);
@@ -34,6 +38,7 @@ const events={};
 tracing({on(name,fn){events[name]=fn}});
 assert.equal(typeof events.agent_settled,"function");
 assert.deepEqual(opencodeConfiguration(),configuration());
+assert.deepEqual(claudeConfiguration(),configuration());
 assert.equal(opencode.id,"userzero.kitestring");
 assert.equal(typeof opencode.setup,"function");
 console.log("Packaged integrations load with no checkout dependencies.");

@@ -4,7 +4,7 @@ See local agent runs, model calls, tools, timing and token usage in [Cloudflare 
 
 **Personal setup needs no domain or Zero Trust account.** You get a Cloudflare-hosted HTTPS address and a generated secret. For your own hostname or credentials you can revoke per device, use [Cloudflare Access](docs/access.md).
 
-**The Pi and OpenCode extensions send full traces.** These can include conversation history, system instructions, code, commands, tool definitions, arguments, results, errors and secrets. The proxy does not redact traces. Only install an extension if you trust the endpoint and want to share this content.
+**The Pi, OpenCode and Claude Code extensions send full traces.** These can include conversation history, system instructions, code, commands, tool definitions, arguments, results, errors and secrets. The proxy does not redact traces. Only install an extension if you trust the endpoint and want to share this content.
 
 ## Set up with your coding agent
 
@@ -15,7 +15,7 @@ Set up Kitestring for my coding agent. Follow:
 https://userzero.dev/kitestring/skill.md
 ```
 
-**Already have an endpoint?** Skip setup. Follow the [Pi guide](integrations/pi/README.md), [OpenCode guide](integrations/opencode/README.md) or [custom harness instructions](#custom-harnesses). You don't need the owner's Cloudflare login.
+**Already have an endpoint?** Skip setup. Follow the [Pi guide](integrations/pi/README.md), [OpenCode guide](integrations/opencode/README.md), [Claude Code guide](integrations/claude-code/README.md) or [custom harness instructions](#custom-harnesses). You don't need the owner's Cloudflare login.
 
 ## Personal setup by hand
 
@@ -96,9 +96,18 @@ opencode plugin list
 
 Check that `userzero.kitestring` appears once. If the list is empty, OpenCode may still be starting, so run it again. The plugin uses the credentials saved by setup. After your next run finishes, look for `invoke_agent opencode`.
 
+**Claude Code:** With current Claude Code and Node installed, run:
+
+```sh
+claude plugin install kitestring --marketplace msmps/kitestring
+claude plugin list
+```
+
+Check that `kitestring@userzero` is enabled once. Restart Claude Code. The [plugin](integrations/claude-code/README.md) uses setup credentials and needs session persistence. Look for `invoke_agent claude-code` after your next turn.
+
 ### Custom harnesses
 
-For an existing proxy, get the exact HTTPS endpoint and credentials from its owner. The examples use the same [credential file format](integrations/pi/README.md#credentials) as the extensions but do not require either.
+For an existing proxy, get the exact HTTPS endpoint and credentials from its owner. The examples use the same [credential file format](integrations/pi/README.md#credentials) as the extensions but do not require any of them.
 
 POST [GenAI spans](https://developers.cloudflare.com/agents/runtime/observability/tracing/#custom-harnesses) to the endpoint printed by setup as uncompressed OTLP/HTTP JSON or protobuf (4 MiB maximum). For personal endpoints, set `Authorization: Bearer <token>` from protected storage at runtime. Your harness controls recording.
 
@@ -114,15 +123,15 @@ sh examples/curl.sh              # curl, jq and openssl
 - **Existing configuration or Worker:** stop. Check ownership and prior setup before changing anything. Setup never adopts existing resources. Avoid concurrent deployments.
 - **Interrupted personal deployment:** check Workers & Pages. If the Worker exists but the secret was lost, replace `TRACE_TOKEN` with a new private random value in the Worker's secret settings and update the local credential securely. For managed deployments see [Access recovery](docs/access.md#recovery).
 - **DNS or TLS pending:** allow activation, then retry verification, not provisioning. On 401, check the endpoint and matching credential. On 503, check Agent tracing. For a missing trace ID, check account, storage, sampling and [ingestion limits](https://developers.cloudflare.com/observability/pricing/).
-- **Pi or OpenCode failed:** retry only the client installation ([Pi](integrations/pi/README.md), [OpenCode](integrations/opencode/README.md)). Preserve existing credentials.
+- **Client installation failed:** retry only that client ([Pi](integrations/pi/README.md), [OpenCode](integrations/opencode/README.md), [Claude Code](integrations/claude-code/README.md)). Preserve existing credentials.
 
 ## Remove
 
-To stop Pi tracing, run `pi remove npm:@userzero/pi-kitestring` and restart Pi. To stop OpenCode tracing, run `opencode plugin remove @userzero/opencode-kitestring`. Removing a client does not revoke credentials. To retire a personal proxy you own, confirm no clients still use it, delete its Worker in Workers & Pages, then remove only the matching local settings. For managed deployments, follow [Access recovery](docs/access.md#recovery).
+To stop Pi tracing, run `pi remove npm:@userzero/pi-kitestring` and restart Pi. To stop OpenCode tracing, run `opencode plugin remove @userzero/opencode-kitestring`. To stop Claude Code tracing, run `claude plugin uninstall kitestring@userzero` and restart Claude Code. Removing a client does not revoke credentials. To retire a personal proxy you own, confirm no clients still use it, delete its Worker in Workers & Pages, then remove only the matching local settings. For managed deployments, follow [Access recovery](docs/access.md#recovery).
 
 ## Development
 
-Run `npm ci`, `npm test`, `npm run build` (Worker dry run) and `npm run test:pack` (offline installation of both packages). The repository root is private. See [AGENTS.md](AGENTS.md).
+Run `npm ci`, `npm test`, `npm run build` (Worker dry run) and `npm run test:pack` (offline checks of the npm packages and standalone Claude Code plugin). With Claude Code installed, validate the marketplace and plugin with `claude plugin validate . --strict` and `claude plugin validate integrations/claude-code --strict`. The root npm package is private. See [AGENTS.md](AGENTS.md).
 
 ## License
 

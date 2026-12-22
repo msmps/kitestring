@@ -1,0 +1,10 @@
+{
+  "name": "kitestring",
+  "description": "Send Claude Code turns, model calls and tools to Cloudflare Agents through your Kitestring Worker.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Matthew Simpson"
+  },
+  "repository": "https://github.com/msmps/kitestring",
+  "license": "MIT"
+}

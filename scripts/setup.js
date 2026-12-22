@@ -313,7 +313,7 @@ export function setup(
   );
   log(`Save credentials in ${dir}. Observability charges may apply.`);
   log(
-    "The Pi and OpenCode extensions send full traces, which can include conversation history, code, tool output and secrets.",
+    "The Pi, OpenCode and Claude Code extensions send full traces, which can include conversation history, code, tool output and secrets.",
   );
   if (!values.apply) {
     log("Preview only. After approval, deploy with:");

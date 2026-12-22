@@ -1,6 +1,6 @@
 ---
 name: kitestring
-description: Set up Kitestring, Cloudflare Agent tracing for Pi, OpenCode or a custom OTLP harness, connect an existing proxy, verify a trace, or recover an interrupted installation.
+description: Set up Kitestring, Cloudflare Agent tracing for Pi, OpenCode, Claude Code or a custom OTLP harness, connect an existing proxy, verify a trace, or recover an interrupted installation.
 ---
 
 # Kitestring
@@ -22,8 +22,9 @@ Confirm the client and whether the user already has a trusted endpoint.
 For Pi, check `pi --version` and `pi list` before provisioning. Offer
 [Pi installation](https://pi.dev/) if missing. For OpenCode, check
 `opencode --version` and `opencode plugin list`. It must be version 2; offer
-[OpenCode](https://opencode.ai/docs/) if it's missing or older. One endpoint
-serves every client.
+[OpenCode](https://opencode.ai/docs/) if it's missing or older. For Claude Code,
+check `claude --version`, `claude plugin list` and `node --version` against the
+[Claude Code guide](integrations/claude-code/README.md). One endpoint serves every client.
 
 - **Existing endpoint:** go to Connect. No Cloudflare admin login needed.
 - **Trace lookup or test:** go to Verify on the deploying machine.
@@ -35,10 +36,11 @@ serves every client.
 - **Otherwise:** use Personal. Explain that Cloudflare supplies the address;
   no domain purchase, DNS migration or Zero Trust setup is needed.
 
-## Before installing the Pi or OpenCode extension
+## Before installing a client extension
 
-Explain that it sends full traces to Cloudflare, including history,
-instructions, code, commands, tool output, errors and potentially secrets.
+Explain that full traces go to Cloudflare and can include code, commands,
+tool output, errors and secrets. Pi and OpenCode can also send earlier history
+and instructions. Claude Code records the current turn across projects.
 Get a clear yes before installing it. If the user doesn't want to share content,
 skip the extension. Custom harnesses control their own recording.
 
@@ -92,6 +94,10 @@ the ID. An indexed trace proves the proxy works, not the client.
   name only. Confirm `userzero.kitestring` is listed once, then have the user
   run `opencode service restart` when no session is working. Runs appear as
   `invoke_agent opencode`; check for one as above with `--agent opencode`.
+- **Claude Code:** With the user's yes for tracing across projects, follow the
+  [Claude Code guide](integrations/claude-code/README.md). Confirm one enabled
+  `kitestring@userzero` and ask the user to restart Claude Code. Check for
+  `invoke_agent claude-code` as above with `--agent claude-code`.
 - **Custom harness:** point to the [OTLP examples](README.md#custom-harnesses).
   Provide the endpoint and credential file location. Leave other clients untouched.
 

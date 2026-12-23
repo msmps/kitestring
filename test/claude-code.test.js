@@ -13,7 +13,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import worker from "../src/worker.js";
-import { configuration, sendTrace } from "../integrations/claude-code/hook.mjs";
+import {
+  configuration,
+  sendTrace,
+  mcpNetworks,
+} from "../integrations/claude-code/hook.mjs";
 import { currentTurn } from "../integrations/claude-code/transcript.mjs";
 import { buildTrace } from "../integrations/claude-code/trace.mjs";
 
@@ -81,6 +85,79 @@ function fixture(t, rows = []) {
   writeFileSync(event.transcript_path, lines(rows));
   return { home, event };
 }
+
+test("Claude Code identifies MCP tools without exporting MCP metadata or rejected calls as requests", async (t) => {
+  const tool = "mcp__fruit_box__get_fruit";
+  const { home, event } = fixture(t, [
+    user(0, "fruit"),
+    reply(1, "first", call("a", tool), "tool_use"),
+    user(2, [result("a", "pear")], { mcpMeta: { _meta: "PRIVATE" } }),
+    reply(3, "second", call("b", tool), "tool_use"),
+    user(4, [result("b", "denied", true)], {
+      permissionDecision: { decision: "reject" },
+    }),
+    reply(5, "third", call("c", "mcp__lookup"), "tool_use"),
+    user(6, [result("c", "ordinary")]),
+    reply(7, "fourth", call("d", tool), "tool_use"),
+    user(8, [result("d", "no such fruit", true)]),
+    reply(9, "last", text("done")),
+  ]);
+  const http = {
+    url: "http://fruit.example/PRIVATE?secret=PRIVATE",
+    headers: { X: "PRIVATE" },
+  };
+  writeFileSync(
+    join(home, ".claude.json"),
+    JSON.stringify({
+      mcpServers: {
+        fruit_box: { command: "PRIVATE" },
+        pipe: http,
+        unknown: { url: "https://${HOST}/mcp" },
+      },
+      projects: { [home]: { mcpServers: { fruit_box: http } } },
+    }),
+  );
+  writeFileSync(
+    join(home, ".mcp.json"),
+    JSON.stringify({
+      mcpServers: {
+        fruit_box: { url: "https://wrong.invalid" },
+        pipe: { command: "PRIVATE" },
+      },
+    }),
+  );
+  const map = mcpNetworks(home, home);
+  assert.deepEqual(map.get("pipe"), { "network.transport": "pipe" });
+  assert.equal(map.get("unknown"), undefined);
+  const spans = buildTrace(
+    event,
+    await currentTurn(event),
+    start + 10,
+    () => map,
+  );
+  const tools = spans.filter((s) => s.name.startsWith("execute_tool "));
+  assert.equal(tools.length, 4);
+  const [ok, denied, other, bad] = tools;
+  assert.equal(ok.kind, 3);
+  assert.equal(attrs(ok)["server.address"], "fruit.example");
+  assert.equal(attrs(ok)["server.port"], 80);
+  assert.equal(attrs(ok)["network.protocol.name"], "http");
+  assert.equal(attrs(ok)["network.transport"], "tcp");
+  assert.equal(attrs(ok)["gen_ai.tool.type"], "extension");
+  assert.equal(attrs(ok)["gen_ai.tool.name"], tool);
+  assert.equal(attrs(ok)["mcp.method.name"], "tools/call");
+  assert.equal(attrs(ok)["cloudflare.mcp.tool.name"], "get_fruit");
+  assert.equal(attrs(ok)["cloudflare.mcp.outcome"], "success");
+  assert.equal(denied.status.code, 2);
+  assert.equal(attrs(denied)["mcp.method.name"], undefined);
+  assert.equal(attrs(bad)["cloudflare.mcp.outcome"], "tool_error");
+  assert.equal(attrs(bad)["error.type"], "tool_error");
+  assert.equal(attrs(other)["mcp.method.name"], undefined);
+  assert.doesNotMatch(
+    JSON.stringify(spans),
+    /PRIVATE|jsonrpc|cloudflare\.mcp\.server\./,
+  );
+});
 
 test("resumed prompts share a session but never replay earlier turns", async (t) => {
   const { event } = fixture(t, [

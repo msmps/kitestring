@@ -127,12 +127,44 @@ function modelFields(model) {
   };
 }
 
+// Keep endpoint metadata only. Never expand variables or copy a URL into a span.
+function mcpNetwork(config) {
+  if (!config || config.disabled || config.enabled === false) return;
+  if (config.command && !config.url) return { "network.transport": "pipe" };
+  if (typeof config.url !== "string" || !/^https?:\/\//i.test(config.url))
+    return;
+  const url = URL.parse(config.url);
+  if (!url || !url.hostname || /[$%{}]/.test(url.hostname)) return;
+  return {
+    "network.transport": "tcp",
+    "network.protocol.name": "http",
+    "server.address": url.hostname,
+    "server.port": Number(url.port || (url.protocol === "https:" ? 443 : 80)),
+  };
+}
+
+function mcpFields(mcp, result) {
+  if (!mcp || result.denied || result.unfinished) return;
+  return {
+    "gen_ai.tool.type": "extension",
+    "mcp.method.name": "tools/call",
+    ...mcp.network,
+    "cloudflare.mcp.tool.name": mcp.name,
+    "cloudflare.mcp.outcome": result.error ? "tool_error" : "success",
+    "error.type": result.error ? "tool_error" : undefined,
+  };
+}
+
 /** Turns OpenCode's hooks and events into one trace per run. */
 export function createTracer({ location, send }) {
   const runs = new Map();
   const owned = new Map();
   const requests = new Map();
   const links = new Map();
+  // Tool hooks can run ahead of session events. Match by message and call ID,
+  // not by order or the flattened server_tool name.
+  const mcp = new Map();
+  const servers = new Map();
 
   function start(sessionID, created) {
     const link = links.get(sessionID);
@@ -150,6 +182,7 @@ export function createTracer({ location, send }) {
       steps: new Map(),
       tools: new Map(),
       names: new Map(),
+      executors: new Map(),
     };
     runs.set(sessionID, run);
     return run;
@@ -162,7 +195,7 @@ export function createTracer({ location, send }) {
       spanId,
       parentSpanId,
       name: `${operation} ${label}`,
-      kind: operation === "chat" ? 3 : 1,
+      kind: operation === "chat" || attrs?.["mcp.method.name"] ? 3 : 1,
       startTimeUnixNano: nanos(since),
       endTimeUnixNano: nanos(Math.max(since, until)),
       attributes: attributes({
@@ -215,25 +248,42 @@ export function createTracer({ location, send }) {
     );
   }
 
-  function endTool(run, callID, { created, content, error }) {
-    const tool = run.tools.get(callID);
-    if (!tool) return;
-    run.tools.delete(callID);
+  function recordTool(run, tool, result) {
+    const { created, content, error } = result;
     run.spans.push(
       span(run, "execute_tool", tool.name, {
         spanId: tool.spanId,
-        parentSpanId: run.rootId,
+        parentSpanId: tool.parentSpanId ?? run.rootId,
         since: tool.since,
         until: created,
         error,
         attrs: {
           "gen_ai.tool.name": tool.name,
-          "gen_ai.tool.call.id": callID,
-          "gen_ai.tool.call.arguments": clip(encode(tool.input)),
+          "gen_ai.tool.call.id": tool.callID,
+          ...mcpFields(tool.mcp, result),
+          "gen_ai.tool.call.arguments": tool.args ?? clip(encode(tool.input)),
           "gen_ai.tool.call.result": clip(textOf(content) || error || ""),
         },
       }),
     );
+  }
+
+  function endTool(run, callID, result) {
+    const tool = run.tools.get(callID);
+    if (!tool) return;
+    run.tools.delete(callID);
+    const calls = mcp.get(run.sessionID);
+    tool.mcp = calls?.get(tool.spanId)?.mcp;
+    calls?.delete(tool.spanId);
+    if (tool.name === "execute") {
+      // The hook has a message ID but no parent ID. Don't guess between parallel scripts.
+      const parents = run.executors;
+      parents.set(
+        tool.messageID,
+        parents.has(tool.messageID) ? null : tool.spanId,
+      );
+    }
+    recordTool(run, tool, result);
   }
 
   function endCompaction(run, { created, model, text, tokens, error }) {
@@ -265,11 +315,28 @@ export function createTracer({ location, send }) {
   }
 
   function finish(run, created, error) {
-    const unfinished = { created, error: error ?? "Run ended first" };
+    const unfinished = {
+      created,
+      error: error ?? "Run ended first",
+      unfinished: true,
+    };
     for (const messageID of [...run.steps.keys()])
       endStep(run, messageID, unfinished);
     for (const callID of [...run.tools.keys()])
       endTool(run, callID, unfinished);
+    // Code Mode's inner calls have hooks but no session.tool.* events.
+    const calls = mcp.get(run.sessionID);
+    for (const call of calls?.values() ?? []) {
+      if (call.nested && run.executors.has(call.messageID)) {
+        call.parentSpanId = run.executors.get(call.messageID);
+        recordTool(run, call, call.result ?? unfinished);
+      } else if (call.since > created) {
+        // The next run's hooks may already have arrived.
+        continue;
+      }
+      calls.delete(call.spanId);
+    }
+    if (!calls?.size) mcp.delete(run.sessionID);
     endCompaction(run, unfinished);
     runs.delete(run.sessionID);
     const mine = owned.get(run.sessionID);
@@ -297,6 +364,54 @@ export function createTracer({ location, send }) {
   return {
     get active() {
       return runs.size > 0;
+    },
+
+    mcpServers(entries) {
+      servers.clear();
+      for (const [alias, config] of entries) {
+        const namespace = alias.replace(/[^a-zA-Z0-9_-]/g, "_");
+        // An unknown transport is still MCP. A colliding namespace is ambiguous.
+        servers.set(
+          namespace,
+          servers.has(namespace) ? null : (mcpNetwork(config) ?? {}),
+        );
+      }
+    },
+
+    toolStart(event) {
+      const { sessionID, messageID, id: callID, info, codemode } = event;
+      const network = servers.get(info?.options?.namespace);
+      if (!network || !info.name) return;
+      const spanId = id(8, "tool", messageID, callID);
+      if (!mcp.has(sessionID)) mcp.set(sessionID, new Map());
+      mcp.get(sessionID).set(spanId, {
+        mcp: { network, name: info.name },
+        name: event.tool,
+        spanId,
+        messageID,
+        callID,
+        nested: codemode,
+        since: Date.now(),
+        args: codemode ? clip(encode(event.input)) : undefined,
+      });
+    },
+
+    toolEnd({ sessionID, messageID, id: callID, status, result, error }) {
+      const calls = mcp.get(sessionID);
+      const call = calls?.get(id(8, "tool", messageID, callID));
+      if (!call?.nested) return;
+      call.result = {
+        created: Date.now(),
+        content: clip(textOf(result?.content)),
+        error:
+          status === "completed"
+            ? undefined
+            : clip(error?.message || "Tool failed"),
+        denied: [
+          "Permission.BlockedError",
+          "Permission.CorrectedError",
+        ].includes(error?.error?._tag),
+      };
     },
 
     /** Hooks only run in the project that owns the session. */
@@ -368,6 +483,8 @@ export function createTracer({ location, send }) {
           run.names.delete(data.id);
           run.tools.set(data.id, {
             name,
+            callID: data.id,
+            messageID: data.assistantMessageID,
             input: data.input,
             since: created,
             spanId: id(8, "tool", data.assistantMessageID, data.id),
@@ -399,6 +516,7 @@ export function createTracer({ location, send }) {
           if (run)
             endTool(run, data.id, {
               ...data,
+              denied: data.error?.type === "permission.rejected",
               created,
               error: data.error?.message,
             });
@@ -433,7 +551,8 @@ export function createTracer({ location, send }) {
           break;
         case "session.deleted":
           if (run) finish(run, created, "Session deleted");
-          for (const map of [owned, requests, links]) map.delete(sessionID);
+          for (const map of [owned, requests, links, mcp])
+            map.delete(sessionID);
           break;
       }
     },
@@ -575,6 +694,17 @@ export default {
     await ctx.session.hook("compaction", (event) =>
       safely(() => tracer.request(event, true)),
     );
+    if (ctx.mcp?.transform && ctx.tool?.hook) {
+      await ctx.mcp.transform((editor) =>
+        safely(() => tracer.mcpServers(editor.list())),
+      );
+      await ctx.tool.hook("execute.before", (event) =>
+        safely(() => tracer.toolStart(event)),
+      );
+      await ctx.tool.hook("execute.after", (event) =>
+        safely(() => tracer.toolEnd(event)),
+      );
+    }
     const stop = new AbortController();
     const listening = (async () => {
       for await (const event of ctx.event.subscribe({ signal: stop.signal }))

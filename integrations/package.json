@@ -1,0 +1,16 @@
+{
+  "name": "kitestring-integrations",
+  "private": true,
+  "workspaces": [
+    "pi",
+    "opencode"
+  ],
+  "scripts": {
+    "changeset": "changeset add",
+    "release:status": "changeset status --verbose",
+    "release:version": "changeset version && npm install --package-lock-only --offline --ignore-scripts --no-audit --no-fund"
+  },
+  "devDependencies": {
+    "@changesets/cli": "3.2.0"
+  }
+}

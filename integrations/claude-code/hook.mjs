@@ -1,8 +1,50 @@
-import { readFileSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { attributes, buildTrace } from "./trace.mjs";
 import { currentTurn } from "./transcript.mjs";
+
+// Keep endpoint metadata only. Never expand variables or copy a URL into a span.
+function mcpNetwork(config) {
+  if (!config || config.disabled || config.enabled === false) return;
+  if (config.command && !config.url) return { "network.transport": "pipe" };
+  if (typeof config.url !== "string" || !/^https?:\/\//i.test(config.url))
+    return;
+  const url = URL.parse(config.url);
+  if (!url || !url.hostname || /[$%{}]/.test(url.hostname)) return;
+  return {
+    "network.transport": "tcp",
+    "network.protocol.name": "http",
+    "server.address": url.hostname,
+    "server.port": Number(url.port || (url.protocol === "https:" ? 443 : 80)),
+  };
+}
+
+function readMcpConfig(path) {
+  try {
+    const file = lstatSync(path);
+    if (file.isFile() && file.size <= 4 * 1024 * 1024)
+      return JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, ""));
+  } catch {
+    // Missing or unreadable metadata must not prevent a trace.
+  }
+}
+
+// A Stop hook doesn't expose connection details. Resolve only exact aliases
+// from the usual Claude Code scopes, in user < project < local order.
+export function mcpNetworks(
+  project,
+  configDir = process.env.CLAUDE_CONFIG_DIR || homedir(),
+) {
+  const user = readMcpConfig(join(configDir, ".claude.json"));
+  const shared = readMcpConfig(join(project, ".mcp.json"));
+  const local = user?.projects?.[project];
+  const servers = new Map();
+  for (const scope of [user, shared, local])
+    for (const [name, config] of Object.entries(scope?.mcpServers ?? {}))
+      servers.set(name, mcpNetwork(config));
+  return servers;
+}
 
 function readConfig(env, home) {
   const {
@@ -111,7 +153,9 @@ async function run() {
   const end = Date.now();
   const turn = await currentTurn(event);
   if (!turn) return;
-  const trace = buildTrace(event, turn, end);
+  const trace = buildTrace(event, turn, end, () =>
+    mcpNetworks(process.env.CLAUDE_PROJECT_DIR || process.cwd()),
+  );
   if (trace.length) return sendTrace(config, trace);
 }
 

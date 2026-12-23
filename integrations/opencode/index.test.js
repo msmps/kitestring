@@ -70,6 +70,138 @@ function tracer(directory = here.directory) {
   );
 }
 
+test("MCP hooks enrich the matching event once, even ahead of the stream", () => {
+  const t = tracer();
+  const s = session([t]);
+  t.mcpServers([
+    [
+      "fruit.box",
+      {
+        type: "remote",
+        url: "http://fruit.example:8787/PRIVATE?key=PRIVATE",
+        headers: { X: "PRIVATE" },
+      },
+    ],
+  ]);
+  const info = { name: "get_fruit", options: { namespace: "fruit_box" } };
+  const tool = "fruit_box_get_fruit";
+  const hook = {
+    sessionID: "session",
+    messageID: "m1",
+    id: "c1",
+    tool,
+    info,
+    codemode: false,
+  };
+  t.toolStart(hook);
+  t.toolEnd({ ...hook, status: "completed" });
+  s.emit("execution.started");
+  const ok = s.tool("m1", "c1", tool, { item: "pear" });
+  s.emit("tool.success", { ...ok, content: "green" });
+  // Neither a similar name nor a plugin namespace proves this is an MCP tool.
+  t.toolStart({
+    ...hook,
+    messageID: "m2",
+    info: { name: "get_fruit", options: { namespace: "other" } },
+  });
+  const other = s.tool("m2", "c1", tool, {});
+  s.emit("tool.success", other);
+  t.toolStart({ ...hook, messageID: "m3" });
+  const denied = s.tool("m3", "c1", tool, {});
+  s.emit("tool.failed", {
+    ...denied,
+    error: { type: "permission.rejected", message: "denied" },
+  });
+  t.mcpServers([["fruit.box"], ["fruit_box"]]);
+  t.toolStart({ ...hook, messageID: "m4" });
+  const ambiguous = s.tool("m4", "c1", tool, {});
+  s.emit("tool.success", ambiguous);
+  t.mcpServers([["fruit_box", { url: "https://${HOST}/mcp" }]]);
+  t.toolStart({ ...hook, messageID: "m5" });
+  s.emit("tool.success", s.tool("m5", "c1", tool, {}));
+  s.emit("execution.succeeded");
+  assert.equal(t.sent[0].length, 6);
+  const [root, first, ...rest] = t.sent[0];
+  const unknown = rest.pop();
+  assert.equal(read(unknown)["mcp.method.name"], "tools/call");
+  assert.equal(read(unknown)["server.address"], undefined);
+  assert.equal(first.parentSpanId, root.spanId);
+  assert.equal(read(first)["tool.name"], tool);
+  assert.equal(read(first)["tool.type"], "extension");
+  assert.equal(first.kind, 3);
+  assert.equal(read(first)["server.address"], "fruit.example");
+  assert.equal(read(first)["server.port"], 8787);
+  assert.equal(read(first)["network.protocol.name"], "http");
+  assert.equal(read(first)["network.transport"], "tcp");
+  assert.equal(read(first)["mcp.method.name"], "tools/call");
+  assert.equal(read(first)["cloudflare.mcp.tool.name"], "get_fruit");
+  assert.equal(read(first)["cloudflare.mcp.outcome"], "success");
+  assert.doesNotMatch(
+    JSON.stringify(t.sent),
+    /PRIVATE|fruit\.box|jsonrpc|cloudflare\.mcp\.server\./,
+  );
+  for (const span of rest)
+    assert.equal(read(span)["mcp.method.name"], undefined);
+});
+
+test("Code Mode MCP hooks pair parallel calls by ID without re-parsing the script", () => {
+  const t = tracer();
+  const s = session([t]);
+  t.mcpServers([
+    [
+      "fruit_box",
+      { type: "local", command: ["PRIVATE"], environment: { X: "PRIVATE" } },
+    ],
+  ]);
+  s.emit("execution.started");
+  const outer = s.tool("m", "code", "execute", { code: "synthetic" });
+  const child = (item) => ({
+    sessionID: "session",
+    messageID: "m",
+    id: item,
+    tool: "fruit_box_get_fruit",
+    info: { name: "get_fruit", options: { namespace: "fruit_box" } },
+    input: { item },
+    codemode: true,
+  });
+  t.toolStart(child("pear"));
+  t.toolStart(child("missing"));
+  t.toolEnd({
+    ...child("missing"),
+    status: "error",
+    error: { message: "not found" },
+  });
+  t.toolEnd({
+    ...child("pear"),
+    status: "completed",
+    result: {
+      content: [{ type: "text", text: "green" }],
+      metadata: { secret: "PRIVATE" },
+    },
+  });
+  s.emit("tool.success", { ...outer, content: "done" });
+  s.emit("execution.succeeded");
+  const [root, code, ok, bad] = t.sent[0];
+  assert.equal(t.sent[0].length, 4);
+  assert.equal(code.parentSpanId, root.spanId);
+  assert.equal(read(code)["mcp.method.name"], undefined);
+  assert.equal(ok.parentSpanId, code.spanId);
+  assert.equal(bad.parentSpanId, code.spanId);
+  assert.equal(read(ok)["network.transport"], "pipe");
+  assert.equal(read(ok)["server.address"], undefined);
+  assert.equal(read(ok)["tool.call.result"], "green");
+  assert.equal(read(ok)["tool.call.arguments"], '{"item":"pear"}');
+  assert.equal(read(bad)["tool.call.id"], "missing");
+  assert.equal(read(bad)["tool.call.result"], "not found");
+  assert.equal(read(bad)["cloudflare.mcp.outcome"], "tool_error");
+  assert.equal(read(bad)["error.type"], "tool_error");
+  assert.equal(bad.status.code, 2);
+  assert.doesNotMatch(JSON.stringify(t.sent), /PRIVATE/);
+  s.emit("execution.started");
+  s.emit("execution.succeeded");
+  assert.equal(t.sent[1].length, 1);
+});
+
 test("records requests, replies, tools, usage and errors in one trace", () => {
   const t = tracer();
   const s = session([t]);

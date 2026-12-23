@@ -17,6 +17,8 @@ In this demo, Pi changed “Submit” to “Save” and followed the project's i
 
 **The Pi, OpenCode and Claude Code extensions send full traces.** These can include conversation history, system instructions, code, commands, tool definitions, arguments, results, errors and secrets. The proxy does not redact traces. Only install an extension if you trust the endpoint and want to share this content.
 
+MCP calls appear as `execute_tool` spans with `mcp.method.name=tools/call`, the tool name and the outcome. When the endpoint is known, HTTP spans include `server.address` and `server.port`. Stdio spans show `network.transport=pipe`. Pi and OpenCode can also show calls inside Code Mode, including results the script didn't print.
+
 ## Set up with your coding agent
 
 Copy this prompt into your agent:
@@ -140,9 +142,13 @@ sh examples/curl.sh              # curl, jq and openssl
 
 To stop Pi tracing, run `pi remove npm:@userzero/pi-kitestring` and restart Pi. To stop OpenCode tracing, run `opencode plugin remove @userzero/opencode-kitestring`. To stop Claude Code tracing, run `claude plugin uninstall kitestring@userzero` and restart Claude Code. Removing a client does not revoke credentials. To retire a personal proxy you own, confirm no clients still use it, delete its Worker in Workers & Pages, then remove only the matching local settings. For managed deployments, follow [Access recovery](docs/access.md#recovery).
 
+## Release notes
+
+[Pi](integrations/pi/CHANGELOG.md) · [OpenCode](integrations/opencode/CHANGELOG.md) · [Claude Code](integrations/claude-code/CHANGELOG.md)
+
 ## Development
 
-Run `npm ci`, `npm test`, `npm run build` (Worker dry run) and `npm run test:pack` (offline checks of the npm packages and standalone Claude Code plugin). With Claude Code installed, validate the marketplace and plugin with `claude plugin validate . --strict` and `claude plugin validate integrations/claude-code --strict`. The root npm package is private. See [AGENTS.md](AGENTS.md).
+Run `npm ci`, `npm test`, `npm run build` (Worker dry run) and `npm run test:pack` (offline checks of the npm packages and standalone Claude Code plugin). With Claude Code installed, validate the marketplace and plugin with `claude plugin validate . --strict` and `claude plugin validate integrations/claude-code --strict`. The root npm package is private. See [AGENTS.md](AGENTS.md) and [how to add release notes](integrations/.changeset/README.md).
 
 ## License
 

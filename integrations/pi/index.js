@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { homedir } from "node:os";
 
 const id = (bytes) => randomBytes(bytes).toString("hex");
@@ -127,7 +128,70 @@ function contextFields(messages) {
   return fields;
 }
 
-export function startRun(sessionId) {
+// Keep endpoint metadata only. Never expand variables or copy a URL into a span.
+function mcpNetwork(config) {
+  if (!config || config.disabled || config.enabled === false) return;
+  if (config.command && !config.url) return { "network.transport": "pipe" };
+  if (typeof config.url !== "string" || !/^https?:\/\//i.test(config.url))
+    return;
+  const url = URL.parse(config.url);
+  if (!url || !url.hostname || /[$%{}]/.test(url.hostname)) return;
+  return {
+    "network.transport": "tcp",
+    "network.protocol.name": "http",
+    "server.address": url.hostname,
+    "server.port": Number(url.port || (url.protocol === "https:" ? 443 : 80)),
+  };
+}
+
+function readMcpConfig(path) {
+  try {
+    const file = lstatSync(path);
+    if (file.isFile() && file.size <= 4 * 1024 * 1024)
+      return JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, ""));
+  } catch {
+    // Missing or unreadable metadata must not prevent a trace.
+  }
+}
+
+// Pi's registry lists extension servers only. mcp.json wins over those,
+// and trusted project entries can override just the exposure of a global server.
+function mcpNetworks(pi, ctx) {
+  const servers = new Map();
+  const dir =
+    process.env.PI_CODING_AGENT_DIR?.replace(/^~(?=\/|$)/, homedir()) ||
+    join(homedir(), ".pi", "agent");
+  for (const { name, config } of pi.getMcpServers?.() ?? [])
+    servers.set(name, mcpNetwork(config));
+  const global = readMcpConfig(join(dir, "mcp.json"));
+  for (const [name, config] of Object.entries(global?.mcpServers ?? {}))
+    servers.set(name, mcpNetwork(config));
+  if (ctx.isProjectTrusted?.() && ctx.cwd) {
+    const local = readMcpConfig(join(ctx.cwd, ".pi", "mcp.json"));
+    for (const [name, config] of Object.entries(local?.mcpServers ?? {}))
+      if (config?.url || config?.command || config?.type)
+        servers.set(name, mcpNetwork(config));
+  }
+  return servers;
+}
+
+// Pi normalizes the model-facing name. Its result retains the original names.
+function mcpTool(name, result, executed) {
+  if (typeof name !== "string" || !name.startsWith("mcp__")) return;
+  const { server, tool } = result?.details ?? {};
+  if (server && tool && typeof server === "string" && typeof tool === "string")
+    return { server, tool };
+
+  // A thrown call may lose its details. Only fall back to the exposed
+  // name after tool_result: a blocked call also emits tool_execution_end.
+  if (!executed || server || tool) return;
+  const [, alias, original, extra] = name.split("__");
+  if (alias && original && extra === undefined)
+    return { server: alias, tool: original };
+}
+
+export function startRun(sessionId, loadNetworks) {
+  let networks;
   let input = {};
   const traceId = id(16);
   const rootId = id(8);
@@ -144,12 +208,12 @@ export function startRun(sessionId) {
 
   function span(operation, label, since, fields, error, description) {
     const root = operation === "invoke_agent";
-    spans.push({
+    const record = {
       traceId,
       spanId: root ? rootId : id(8),
       parentSpanId: root ? undefined : rootId,
       name: `${operation} ${label}`,
-      kind: operation === "chat" ? 3 : 1,
+      kind: operation === "chat" || fields["mcp.method.name"] ? 3 : 1,
       startTimeUnixNano: nanos(since),
       endTimeUnixNano: nanos(Date.now()),
       attributes: attributes({
@@ -161,7 +225,9 @@ export function startRun(sessionId) {
         code: error ? 2 : 1,
         message: error && description ? description.slice(0, 500) : undefined,
       },
-    });
+    };
+    spans.push(record);
+    return record;
   }
 
   return {
@@ -196,16 +262,26 @@ export function startRun(sessionId) {
         message.errorMessage,
       );
     },
-    toolStart({ toolCallId, args }) {
+    toolStart({ toolCallId, parentToolCallId, args }) {
       tools.set(toolCallId, {
+        parentToolCallId,
+        children: [],
         time: Date.now(),
         args: clip(encode(args)),
       });
     },
+    toolResult({ toolCallId }) {
+      const tool = tools.get(toolCallId);
+      if (tool) tool.executed = true;
+    },
     toolEnd({ toolCallId, toolName, isError, result }) {
       const tool = tools.get(toolCallId);
       const output = textOf(result?.content ?? result);
-      span(
+      const mcp = mcpTool(toolName, result, tool?.executed);
+      if (mcp) networks ??= loadNetworks?.();
+      const toolFailed =
+        isError || (mcp && result?.structuredContent?.isError === true);
+      const record = span(
         "execute_tool",
         toolName,
         tool?.time ?? Date.now(),
@@ -214,10 +290,22 @@ export function startRun(sessionId) {
           "gen_ai.tool.call.result": clip(output),
           "gen_ai.tool.name": toolName,
           "gen_ai.tool.call.id": toolCallId,
+          ...(mcp && {
+            "gen_ai.tool.type": "extension",
+            "mcp.method.name": "tools/call",
+            "cloudflare.mcp.tool.name": mcp.tool,
+            "cloudflare.mcp.outcome": toolFailed ? "tool_error" : "success",
+            "error.type": toolFailed ? "tool_error" : undefined,
+            ...networks?.get(mcp.server),
+          }),
         },
-        isError,
+        toolFailed,
         output,
       );
+      // Nested calls finish first. Leave them on the root if the parent never finishes.
+      tools.get(tool?.parentToolCallId)?.children.push(record);
+      for (const child of tool?.children ?? [])
+        child.parentSpanId = record.spanId;
       tools.delete(toolCallId);
     },
     finish(aborted) {
@@ -337,7 +425,9 @@ export default function tracing(pi) {
   let run;
   // Keep a single trace through automatic retries and queued follow-ups.
   pi.on("agent_start", (_, ctx) => {
-    run ??= startRun(ctx.sessionManager.getSessionId());
+    run ??= startRun(ctx.sessionManager.getSessionId(), () =>
+      mcpNetworks(pi, ctx),
+    );
   });
   pi.on("turn_start", () => {
     run?.turn();
@@ -350,6 +440,9 @@ export default function tracing(pi) {
   });
   pi.on("tool_execution_start", (event) => {
     run?.toolStart(event);
+  });
+  pi.on("tool_result", (event) => {
+    run?.toolResult(event);
   });
   pi.on("tool_execution_end", (event) => {
     run?.toolEnd(event);

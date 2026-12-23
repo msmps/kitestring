@@ -22,6 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2 # Compare a PR merge commit with its first parent.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
@@ -29,6 +30,17 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit
       - if: matrix.node == 24
         run: npm audit signatures
+      - name: Verify release tooling and preview changesets
+        if: matrix.node == 24
+        working-directory: integrations
+        run: |
+          npm ci --ignore-scripts --no-audit
+          npm audit signatures
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            npm run release:status -- --since HEAD^1 --allow-no-changes
+          else
+            npm run release:status
+          fi
       - run: npm test
       - name: Build Worker without deploying
         run: npm run build

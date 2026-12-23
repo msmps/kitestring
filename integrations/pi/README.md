@@ -40,6 +40,8 @@ Set `PI_TRACE_AGENT_ID` to a stable, non-personal identifier to distinguish mach
 
 Reload after changing file settings; restart Pi for environment changes. On settlement the extension exports one `invoke_agent` run with `chat` and `execute_tool` children, grouped by Pi session ID. Delivery is best effort: three seconds per batch, no retries. Large values can be truncated. Images and thinking blocks are skipped.
 
+Pi reports individual MCP calls inside `codemode`, including arguments and results the script didn't print. Each call nests under the script that ran it. The trace keeps the name the model used and, when available, the original tool name. Pi's local server alias is used to look up transport details in registered servers, the agent's `mcp.json` and trusted project overrides. HTTP endpoints contribute only the host and port.
+
 ## Update or remove
 
 To stop tracing, run `pi remove "$PWD/integrations/pi"` from the checkout or `pi remove npm:@userzero/pi-kitestring` for an npm install, then restart Pi.

@@ -27,6 +27,7 @@ Each prompt is one trace. Claude Code's session ID groups turns, including after
 
 - `chat` spans group streamed blocks by message ID and count tokens once, including cache reads and writes. Inputs show messages from this turn, not the full API request or hidden system prompt.
 - `execute_tool` spans run from the recorded call to its result. This can include approval time. Completed foreground subagents nest under the launching tool when their transcripts are available. Background work that finishes later isn't followed.
+- Completed `mcp__server__tool` calls keep the model-facing name and the tool name. Permission refusals and unfinished calls stay ordinary tool spans. The plugin uses the server alias to look up the transport in Claude Code's local, project and user settings (`.claude.json` and `.mcp.json`). It doesn't copy headers, URL paths or MCP metadata. Temporary and plugin-provided servers may have no endpoint details.
 - Timings use transcript timestamps. Without a request timestamp the previous message provides the start estimate. Retries without a recorded response aren't separate model spans.
 
 Delivery is best effort. Hooks need session persistence and a matching prompt ID. If the prompt is missing from the last 16 MiB of the transcript, the plugin skips the turn rather than guessing. Large values can be truncated. Exports have a three-second network budget, no retries and no local queue. A failed export never blocks the next prompt.

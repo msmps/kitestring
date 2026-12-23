@@ -22,6 +22,12 @@ export function attributes(fields) {
     }));
 }
 
+function mcpTool(name) {
+  if (typeof name !== "string" || !name.startsWith("mcp__")) return;
+  const [, server, tool, extra] = name.split("__");
+  if (server && tool && extra === undefined) return { server, tool };
+}
+
 function parts(content) {
   if (typeof content === "string")
     return [{ type: "text", content: clip(content) }];
@@ -117,6 +123,10 @@ function operations(rows) {
             result: part,
             end: time,
             detail: row.toolUseResult,
+            denied:
+              row.toolDenialKind ||
+              row.toolRefusal ||
+              row.permissionDecision?.decision === "reject",
           });
       }
     }
@@ -132,7 +142,8 @@ function operations(rows) {
   return { chats, tools };
 }
 
-export function buildTrace(event, rows, now = Date.now()) {
+export function buildTrace(event, rows, now = Date.now(), loadNetworks) {
+  let networks;
   const traceId = id("claude-code", event.session_id, event.prompt_id).slice(
     0,
     32,
@@ -160,7 +171,7 @@ export function buildTrace(event, rows, now = Date.now()) {
         spanId: spanIdValue,
         parentSpanId: type === "invoke_agent" ? parent : root,
         name: type + " " + label,
-        kind: type === "chat" ? 3 : 1,
+        kind: type === "chat" || fields["mcp.method.name"] ? 3 : 1,
         startTimeUnixNano: String(start) + "000000",
         endTimeUnixNano: String(Math.max(start, finish)) + "000000",
         attributes: attributes({
@@ -248,8 +259,11 @@ export function buildTrace(event, rows, now = Date.now()) {
         );
       }
     }
-    for (const { call, start, end: finish, result, detail } of tools.values()) {
+    for (const tool of tools.values()) {
+      const { call, start, end: finish, result, detail } = tool;
       const value = clip(text(result?.content));
+      const mcp = result && !tool.denied && mcpTool(call.name);
+      if (mcp) networks ??= loadNetworks?.();
       const toolId = span(
         "execute_tool",
         call.name,
@@ -261,6 +275,16 @@ export function buildTrace(event, rows, now = Date.now()) {
           "gen_ai.tool.call.id": call.id,
           "gen_ai.tool.call.arguments": clip(JSON.stringify(call.input ?? {})),
           "gen_ai.tool.call.result": value,
+          ...(mcp && {
+            "gen_ai.tool.type": "extension",
+            "mcp.method.name": "tools/call",
+            "cloudflare.mcp.tool.name": mcp.tool,
+            "cloudflare.mcp.outcome": result.is_error
+              ? "tool_error"
+              : "success",
+            "error.type": result.is_error ? "tool_error" : undefined,
+            ...networks?.get(mcp.server),
+          }),
         },
         !result
           ? "Turn ended before tool result"

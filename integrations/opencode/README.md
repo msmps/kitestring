@@ -38,7 +38,9 @@ Each run is one trace: an `invoke_agent opencode` span with a `chat` span for ev
 
 A subagent is recorded as `opencode/<agent>` under the tool call that started it. OpenCode runs subagents in the background, so their spans can arrive after the parent's.
 
-Delivery is best effort: three seconds per batch, no retries. Large values can be truncated. Images and reasoning are skipped, as is the request that names a session. Tools called from code are recorded as part of the `execute` call that ran them.
+OpenCode's MCP registry and tool hooks identify MCP calls and their transport. Only the host and port of an HTTP endpoint are recorded from the URL. Calls inside Code Mode get their own spans under `execute`, including arguments and results the script didn't print. If several scripts share a model message, the child calls stay under the agent rather than guessing a parent. Without these hooks, only ordinary session events are traced.
+
+Delivery is best effort: three seconds per batch, no retries. Large values can be truncated. Images and reasoning are skipped, as is the request that names a session.
 
 ## Remove
 

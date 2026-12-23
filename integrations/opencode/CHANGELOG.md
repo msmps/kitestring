@@ -1,5 +1,11 @@
 # @userzero/opencode-kitestring
 
+## 0.2.0
+
+### Minor Changes
+
+- b4216e5: See the original MCP tool name, outcome and, when available, HTTP hostname and port on the existing tool span. Code Mode traces now include individual MCP calls and their arguments and results, even when the script doesn't print them.
+
 ## 0.1.1
 
 ### Patch Changes

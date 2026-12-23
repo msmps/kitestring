@@ -1,6 +1,6 @@
 # Kitestring for Claude Code
 
-## Unreleased
+## 0.2.0
 
 - Completed MCP calls now show the tool name, outcome and, when available, HTTP hostname and port on the existing tool span. Permission refusals and unfinished calls stay ordinary tool spans.
 

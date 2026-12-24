@@ -1,5 +1,11 @@
 # @userzero/opencode-kitestring
 
+## 0.2.1
+
+### Patch Changes
+
+- 79df8c2: Keep the next prompt on its own chat span when OpenCode delivers request hooks before compaction events. Previously, the prompt could appear on the compaction span instead.
+
 ## 0.2.0
 
 ### Minor Changes

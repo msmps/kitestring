@@ -1,5 +1,11 @@
 # @userzero/pi-kitestring
 
+## 0.2.1
+
+### Patch Changes
+
+- 79df8c2: Keep cancelled MCP calls under their Code Mode script in the trace, even when cancellation finishes after the script returns.
+
 ## 0.2.0
 
 ### Minor Changes

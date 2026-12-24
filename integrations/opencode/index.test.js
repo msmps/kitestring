@@ -273,6 +273,23 @@ test("matches a request to its step when the hook runs ahead of the events", (t)
   assert.match(read(second)["input.messages"], /SECOND/);
 });
 
+test("compaction and the next request keep their inputs when both hooks arrive first", () => {
+  const t = tracer();
+  const s = session([t]);
+  s.emit("execution.started");
+  s.ask([user("HISTORY")], true);
+  s.ask([user("NEXT")]);
+  s.emit("compaction.started", { reason: "auto" });
+  s.emit("compaction.ended", { model, text: "SUMMARY", tokens });
+  s.step("m1");
+  s.end("m1");
+  s.emit("execution.succeeded");
+
+  const [, summary, next] = t.sent[0];
+  assert.match(read(summary)["input.messages"], /HISTORY/);
+  assert.match(read(next)["input.messages"], /NEXT/);
+});
+
 test("keeps failed attempts when the model request is retried", () => {
   const t = tracer();
   const s = session([t]);

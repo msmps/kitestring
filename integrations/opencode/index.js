@@ -160,6 +160,8 @@ export function createTracer({ location, send }) {
   const runs = new Map();
   const owned = new Map();
   const requests = new Map();
+  // Compaction hooks and ordinary requests can both get ahead of the event stream.
+  const compactionRequests = new Map();
   const links = new Map();
   // Tool hooks can run ahead of session events. Match by message and call ID,
   // not by order or the flattened server_tool name.
@@ -422,7 +424,7 @@ export function createTracer({ location, send }) {
       if (compaction) {
         const run = runs.get(event.sessionID);
         if (run?.compaction) run.compaction.request = fields;
-        else requests.set(event.sessionID, [{ time, fields }]);
+        else compactionRequests.set(event.sessionID, fields);
         return;
       }
       const waiting = requests.get(event.sessionID) ?? [];
@@ -527,8 +529,9 @@ export function createTracer({ location, send }) {
           compacting.compaction = {
             since: created,
             alone,
-            request: takeRequest(sessionID, Infinity),
+            request: compactionRequests.get(sessionID),
           };
+          compactionRequests.delete(sessionID);
           break;
         }
         case "session.compaction.ended":
@@ -551,7 +554,7 @@ export function createTracer({ location, send }) {
           break;
         case "session.deleted":
           if (run) finish(run, created, "Session deleted");
-          for (const map of [owned, requests, links, mcp])
+          for (const map of [owned, requests, compactionRequests, links, mcp])
             map.delete(sessionID);
           break;
       }

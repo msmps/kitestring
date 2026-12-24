@@ -203,6 +203,7 @@ export function startRun(sessionId, loadNetworks) {
   };
   const spans = [];
   const tools = new Map();
+  const nested = [];
   let chatStart = start;
   let failed = false;
 
@@ -264,8 +265,7 @@ export function startRun(sessionId, loadNetworks) {
     },
     toolStart({ toolCallId, parentToolCallId, args }) {
       tools.set(toolCallId, {
-        parentToolCallId,
-        children: [],
+        parent: tools.get(parentToolCallId),
         time: Date.now(),
         args: clip(encode(args)),
       });
@@ -302,13 +302,14 @@ export function startRun(sessionId, loadNetworks) {
         toolFailed,
         output,
       );
-      // Nested calls finish first. Leave them on the root if the parent never finishes.
-      tools.get(tool?.parentToolCallId)?.children.push(record);
-      for (const child of tool?.children ?? [])
-        child.parentSpanId = record.spanId;
+      if (tool) tool.spanId = record.spanId;
+      if (tool?.parent) nested.push({ record, parent: tool.parent });
       tools.delete(toolCallId);
     },
     finish(aborted) {
+      // Cancellation can finish after the script. Only link to parents that emitted a span.
+      for (const { record, parent } of nested)
+        record.parentSpanId = parent.spanId ?? rootId;
       span("invoke_agent", "pi", start, {}, aborted || failed);
       // Agents uses the first span as the summary root when timestamps tie.
       const root = spans.pop();

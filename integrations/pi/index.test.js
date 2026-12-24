@@ -170,6 +170,26 @@ test("Pi nests parallel MCP calls and keeps original names and tool errors", () 
   assert.equal(code.status.code, 1);
 });
 
+test("Pi keeps a late MCP cancellation under the script that started it", () => {
+  const run = startRun("session");
+  const code = { toolName: "codemode", toolCallId: "code" };
+  const child = {
+    toolName: "mcp__fruit__get",
+    toolCallId: "code/1",
+    parentToolCallId: "code",
+  };
+  run.toolStart(code);
+  run.toolStart(child);
+  run.toolEnd(code);
+  run.toolResult(child);
+  run.toolEnd({ ...child, isError: true, result: "cancelled" });
+
+  const [root, script, cancelled] = run.finish(false);
+  assert.equal(script.parentSpanId, root.spanId);
+  assert.equal(cancelled.parentSpanId, script.spanId);
+  assert.equal(cancelled.status.code, 2);
+});
+
 test("Pi does not infer an MCP reply from a denied tool or ordinary tool details", () => {
   const run = startRun("session");
   run.toolStart({ toolCallId: "aborted" });
